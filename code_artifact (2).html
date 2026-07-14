@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Parallel Plate Capacitor Simulator</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    /* スライダーの見た目カスタマイズ */
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #4f46e5;
+      cursor: pointer;
+      transition: transform 0.1s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.2);
+    }
+    .accent-amber::-webkit-slider-thumb {
+      background: #d97706 !important;
+    }
+  </style>
+</head>
+<body class="w-screen h-screen flex flex-col bg-slate-50 text-slate-800 font-sans overflow-hidden select-none">
+
+  <!-- --- ヘッダー領域 --- -->
+  <header class="bg-white border-b border-slate-200 px-6 py-2.5 flex items-center justify-between shrink-0 shadow-sm z-10">
+    <div class="flex items-center space-x-3">
+      <div class="bg-blue-600 text-white p-1.5 rounded-lg shadow-md flex items-center justify-center">
+        <i data-lucide="layers" class="w-4 h-4"></i>
+      </div>
+      <div>
+        <h1 class="font-bold text-base text-slate-800 flex items-center gap-2">
+          Parallel Plate Capacitor Simulator
+        </h1>
+        <p class="text-[11px] text-slate-500">極板間の電界と電位分布、静電誘導・誘電分極を完全にビジュアル化</p>
+      </div>
+    </div>
+    
+    <button 
+      id="btn-reset"
+      class="flex items-center space-x-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-medium transition duration-150 active:scale-95 shadow-sm"
+    >
+      <i data-lucide="refresh-cw" class="w-3.5 h-3.5 text-slate-500"></i>
+      <span>問題の初期設定に戻す</span>
+    </button>
+  </header>
+
+  <!-- --- メインコンテンツ：完全に一画面に収まるレスポンシブレイアウト --- -->
+  <main class="flex-1 flex flex-col lg:flex-row overflow-hidden p-3 gap-3 min-h-0">
+    
+    <!-- 左側：シミュレーター描画エリア（統合SVGキャンバス） -->
+    <div class="flex-1 lg:w-2/3 bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col overflow-hidden relative p-3 min-h-0">
+      
+      <!-- 上部：各種状態表示インジケータ -->
+      <div class="flex justify-between items-center mb-1.5 px-1 shrink-0">
+        <div class="flex flex-wrap gap-1.5">
+          <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-600 flex items-center gap-1">
+            容量比率 <span id="val-c-ratio" class="text-blue-600 font-bold text-xs">C = 1.000 C₀</span>
+          </span>
+          <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-600 flex items-center gap-1">
+            合計電位差 <span id="val-v-total" class="text-orange-600 font-bold text-xs">V = 1.000 V₀</span>
+          </span>
+          <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-600 flex items-center gap-1">
+            極板電荷量 <span id="val-q-total" class="text-emerald-600 font-bold text-xs">Q = 1.000 Q₀</span>
+          </span>
+          <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-600 flex items-center gap-1">
+            内部力線数 <span id="val-lines" class="text-indigo-600 font-bold text-xs">9 / 9 本</span>
+          </span>
+        </div>
+        
+        <div class="text-[10px] text-slate-400 font-medium hidden sm:block">
+          ※右側スライダーで「厚さ」「位置」「比誘電率」を動的に変化できます
+        </div>
+      </div>
+
+      <!-- 完全に位置が一致する統合SVGキャンバスのコンテナ -->
+      <div id="svg-container" class="flex-1 min-h-0 w-full flex items-center justify-center p-1 bg-slate-50/50 rounded-lg border border-slate-100 overflow-hidden">
+        <!-- JavaScriptからここにSVGが挿入されます -->
+      </div>
+    </div>
+
+    <!-- 右側：コントロール・パラメータ調整・解説パネル -->
+    <div class="lg:w-1/3 flex flex-col gap-2.5 overflow-y-auto pr-1 min-h-0">
+      
+      <!-- ① モード選択 (導体 or 絶縁体) -->
+      <div class="bg-white p-3 rounded-lg border border-slate-200 shadow-sm shrink-0">
+        <h2 class="text-xs font-bold text-slate-700 mb-2.5 flex items-center gap-1.5">
+          <i data-lucide="layers" class="w-3.5 h-3.5 text-blue-600"></i>
+          1. 挿入する物質の選択
+        </h2>
+        <div class="grid grid-cols-2 gap-2">
+          <button
+            id="btn-conductor"
+            class="py-1.5 px-2.5 rounded-lg text-xs font-bold transition flex flex-col items-center gap-0.5 border-2"
+          >
+            <div class="w-5 h-2.5 rounded bg-slate-400 border border-slate-600"></div>
+            導体 (金属板)
+          </button>
+          <button
+            id="btn-dielectric"
+            class="py-1.5 px-2.5 rounded-lg text-xs font-bold transition flex flex-col items-center gap-0.5 border-2"
+          >
+            <div class="w-5 h-2.5 rounded bg-amber-200 border border-amber-500"></div>
+            誘電体 (絶縁体)
+          </button>
+        </div>
+      </div>
+
+      <!-- ② 電源状態の選択 (Q一定 or V一定) -->
+      <div class="bg-white p-3 rounded-lg border border-slate-200 shadow-sm shrink-0">
+        <h2 class="text-xs font-bold text-slate-700 mb-2.5 flex items-center gap-1.5">
+          <i data-lucide="zap" class="w-3.5 h-3.5 text-amber-500"></i>
+          2. 回路（電源）の状態を選択
+        </h2>
+        <div class="grid grid-cols-2 gap-2">
+          <button
+            id="btn-constantQ"
+            class="py-1.5 px-2 rounded-lg text-xs font-bold transition flex flex-col items-center gap-0.5 border-2"
+          >
+            <div class="text-[9px] bg-emerald-100 text-emerald-800 px-1 py-0.2 rounded">スイッチ OFF</div>
+            電気量 Q 一定 (電池なし)
+          </button>
+          <button
+            id="btn-constantV"
+            class="py-1.5 px-2 rounded-lg text-xs font-bold transition flex flex-col items-center gap-0.5 border-2"
+          >
+            <div class="text-[9px] bg-blue-100 text-blue-800 px-1 py-0.2 rounded flex items-center gap-0.5">
+              <i data-lucide="battery" class="w-2.5 h-2.5"></i> スイッチ ON
+            </div>
+            電圧 V 一定 (電池接続)
+          </button>
+        </div>
+      </div>
+
+      <!-- ③ 各種スライダー調整 -->
+      <div class="bg-white p-3 rounded-lg border border-slate-200 shadow-sm flex-1 flex flex-col justify-around min-h-[160px]">
+        <h2 class="text-xs font-bold text-slate-700 mb-1 flex items-center gap-1.5 shrink-0">
+          <i data-lucide="award" class="w-3.5 h-3.5 text-indigo-600"></i>
+          3. パラメータのリアルタイム調整
+        </h2>
+        
+        <!-- スライダー1: 厚さ -->
+        <div class="space-y-0.5">
+          <div class="flex justify-between text-xs">
+            <span class="font-semibold text-slate-600">挿入物の厚さ:</span>
+            <span id="text-thickness" class="font-mono text-indigo-600 font-bold">0.33 d</span>
+          </div>
+          <input 
+            type="range" 
+            id="slider-thickness"
+            min="0.05" 
+            max="0.90" 
+            step="0.01"
+            value="0.33"
+            class="w-full accent-indigo-600 cursor-pointer h-1 bg-slate-100 rounded-lg appearance-none"
+          />
+          <div class="flex justify-between text-[9px] text-slate-400">
+            <span>極薄 (0.05d)</span>
+            <span class="text-indigo-600 font-semibold">問題条件: 0.33d</span>
+            <span>極厚 (0.90d)</span>
+          </div>
+        </div>
+
+        <!-- スライダー2: 位置 -->
+        <div class="space-y-0.5 mt-1.5">
+          <div class="flex justify-between text-xs">
+            <span class="font-semibold text-slate-600">挿入物の中心位置 (x):</span>
+            <span id="text-centerPos" class="font-mono text-indigo-600 font-bold">0.50 d</span>
+          </div>
+          <input 
+            type="range" 
+            id="slider-centerPos"
+            min="0.17" 
+            max="0.83" 
+            step="0.01"
+            value="0.50"
+            class="w-full accent-indigo-600 cursor-pointer h-1 bg-slate-100 rounded-lg appearance-none"
+          />
+          <div class="flex justify-between text-[9px] text-slate-400">
+            <span>左極板寄り</span>
+            <span class="text-indigo-600 font-semibold">中央: 0.50d</span>
+            <span>右極板寄り</span>
+          </div>
+        </div>
+
+        <!-- スライダー3: 比誘電率 -->
+        <div id="container-dielectricConst" class="space-y-0.5 mt-1.5 transition-all duration-300">
+          <div class="flex justify-between text-xs">
+            <span class="font-semibold text-slate-600">比誘電率 (εr):</span>
+            <span id="text-dielectricConst" class="font-mono text-amber-600 font-bold">2.414</span>
+          </div>
+          <input 
+            type="range" 
+            id="slider-dielectricConst"
+            min="1.0" 
+            max="10.0" 
+            step="0.05"
+            value="2.414"
+            class="w-full accent-amber-500 cursor-pointer h-1 bg-slate-100 rounded-lg appearance-none accent-amber"
+          />
+          <div class="flex justify-between text-[9px] text-slate-400">
+            <span>真空 (1.0)</span>
+            <span class="text-amber-600 font-semibold">問題(2): 2.41</span>
+            <span>高誘電 (10.0)</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- ④ 物理現象のワンポイント解説カード -->
+      <div class="bg-indigo-900 text-white p-3 rounded-lg shadow-sm overflow-hidden relative shrink-0">
+        <div class="absolute right-[-15px] bottom-[-15px] opacity-10">
+          <i data-lucide="layers" class="w-16 h-16"></i>
+        </div>
+        
+        <h3 class="text-[11px] font-bold uppercase tracking-wider text-indigo-200 mb-1 flex items-center gap-1">
+          <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i>
+          極板間で何が起きている？
+        </h3>
+        
+        <div id="explanation-text" class="text-[11px] leading-relaxed space-y-1">
+          <!-- JSで解説が切り替わります -->
+        </div>
+      </div>
+
+    </div>
+
+  </main>
+
+  <!-- フッター -->
+  <footer class="bg-slate-100 border-t border-slate-200 px-6 py-1.5 flex justify-between items-center text-[10px] text-slate-500 shrink-0">
+    <div>
+      <span>極板間隔: <strong class="text-slate-700">d</strong>, 初期比誘電率: <strong class="text-slate-700">εr = 2.414</strong></span>
+    </div>
+    <div>
+      <span>© 物理シミュレーションシリーズ</span>
+    </div>
+  </footer>
+
+  <!-- --- シミュレーションスクリプト --- -->
+  <script>
+    // Lucideアイコンの初期化
+    lucide.createIcons();
+
+    // --- 状態管理 (State) ---
+    const state = {
+      insertType: 'conductor', // 'conductor' | 'dielectric'
+      mode: 'constantQ',       // 'constantQ' | 'constantV'
+      thickness: 1/3,
+      centerPos: 0.5,
+      dielectricConst: 2.414,
+      baseQ: 100,
+      baseV: 100
+    };
+
+    const d = 300;
+    const startX = 110;
+    const endX = startX + d;
+
+    // --- DOM要素の参照取得 ---
+    const btnConductor = document.getElementById('btn-conductor');
+    const btnDielectric = document.getElementById('btn-dielectric');
+    const btnConstantQ = document.getElementById('btn-constantQ');
+    const btnConstantV = document.getElementById('btn-constantV');
+    
+    const sliderThickness = document.getElementById('slider-thickness');
+    const sliderCenterPos = document.getElementById('slider-centerPos');
+    const sliderDielectricConst = document.getElementById('slider-dielectricConst');
+
+    const textThickness = document.getElementById('text-thickness');
+    const textCenterPos = document.getElementById('text-centerPos');
+    const textDielectricConst = document.getElementById('text-dielectricConst');
+    
+    const containerDielectricConst = document.getElementById('container-dielectricConst');
+    const explanationText = document.getElementById('explanation-text');
+    
+    const valCRatio = document.getElementById('val-c-ratio');
+    const valVTotal = document.getElementById('val-v-total');
+    const valQTotal = document.getElementById('val-q-total');
+    const valLines = document.getElementById('val-lines');
+
+    const svgContainer = document.getElementById('svg-container');
+    const btnReset = document.getElementById('btn-reset');
+
+    // --- イベントリスナー設定 ---
+    btnConductor.addEventListener('click', () => { setInsertType('conductor'); });
+    btnDielectric.addEventListener('click', () => { setInsertType('dielectric'); });
+    btnConstantQ.addEventListener('click', () => { setMode('constantQ'); });
+    btnConstantV.addEventListener('click', () => { setMode('constantV'); });
+
+    sliderThickness.addEventListener('input', (e) => {
+      const val = parseFloat(e.target.value);
+      state.thickness = val;
+      adjustCenterPosRange();
+      updatePhysics();
+    });
+
+    sliderCenterPos.addEventListener('input', (e) => {
+      state.centerPos = parseFloat(e.target.value);
+      updatePhysics();
+    });
+
+    sliderDielectricConst.addEventListener('input', (e) => {
+      state.dielectricConst = parseFloat(e.target.value);
+      updatePhysics();
+    });
+
+    btnReset.addEventListener('click', resetToDefault);
+
+    // --- 関数定義 ---
+
+    // 挿入物の厚さに応じて、中心位置スライダーの可動範囲(min, max)を動的に調整
+    function adjustCenterPosRange() {
+      const tHalf = state.thickness / 2;
+      const minLimit = tHalf;
+      const maxLimit = 1 - tHalf;
+      
+      sliderCenterPos.min = minLimit.toFixed(2);
+      sliderCenterPos.max = maxLimit.toFixed(2);
+
+      if (state.centerPos < minLimit) state.centerPos = minLimit;
+      if (state.centerPos > maxLimit) state.centerPos = maxLimit;
+      sliderCenterPos.value = state.centerPos;
+    }
+
+    function setInsertType(type) {
+      state.insertType = type;
+      if (type === 'conductor') {
+        containerDielectricConst.classList.add('opacity-30', 'pointer-events-none');
+        sliderDielectricConst.disabled = true;
+      } else {
+        containerDielectricConst.classList.remove('opacity-30', 'pointer-events-none');
+        sliderDielectricConst.disabled = false;
+      }
+      updateButtonsUI();
+      updatePhysics();
+    }
+
+    function setMode(mode) {
+      state.mode = mode;
+      updateButtonsUI();
+      updatePhysics();
+    }
+
+    function resetToDefault() {
+      state.insertType = 'conductor';
+      state.mode = 'constantQ';
+      state.thickness = 1/3;
+      state.centerPos = 0.5;
+      state.dielectricConst = 2.414;
+
+      sliderThickness.value = "0.33";
+      sliderCenterPos.value = "0.50";
+      sliderDielectricConst.value = "2.414";
+
+      adjustCenterPosRange();
+      setInsertType('conductor');
+      setMode('constantQ');
+    }
+
+    function updateButtonsUI() {
+      // 導体・誘電体ボタンのアクティブ表示
+      if (state.insertType === 'conductor') {
+        btnConductor.className = "py-1.5 px-2.5 rounded-lg text-xs font-bold transition flex flex-col items-center gap-0.5 border-2 bg-slate-100 border-slate-600 text-slate-800";
+        btnDielectric.className = "py-1.5 px-2.5 rounded-lg text-xs font-bold transition flex flex-col items-center gap-0.5 border-2 bg-white border-slate-100 text-slate-400 hover:border-slate-200";
+      } else {
+        btnConductor.className = "py-1.5 px-2.5 rounded-lg text-xs font-bold transition flex flex-col items-center gap-0.5 border-2 bg-white border-slate-100 text-slate-400 hover:border-slate-200";
+        btnDielectric.className = "py-1.5 px-2.5 rounded-lg text-xs font-bold transition flex flex-col items-center gap-0.5 border-2 bg-amber-50 border-amber-500 text-amber-800";
+      }
+
+      // スイッチON/OFFボタンのアクティブ表示
+      if (state.mode === 'constantQ') {
+        btnConstantQ.className = "py-1.5 px-2 rounded-lg text-xs font-bold transition flex flex-col items-center gap-0.5 border-2 bg-emerald-50 border-emerald-500 text-emerald-800";
+        btnConstantV.className = "py-1.5 px-2 rounded-lg text-xs font-bold transition flex flex-col items-center gap-0.5 border-2 bg-white border-slate-100 text-slate-400 hover:border-slate-200";
+      } else {
+        btnConstantQ.className = "py-1.5 px-2 rounded-lg text-xs font-bold transition flex flex-col items-center gap-0.5 border-2 bg-white border-slate-100 text-slate-400 hover:border-slate-200";
+        btnConstantV.className = "py-1.5 px-2 rounded-lg text-xs font-bold transition flex flex-col items-center gap-0.5 border-2 bg-blue-50 border-blue-500 text-blue-800";
+      }
+    }
+
+    // メインの物理計算 & SVG再レンダリング処理
+    function updatePhysics() {
+      // テキスト表示の即時更新
+      textThickness.textContent = state.thickness.toFixed(2) + " d";
+      textCenterPos.textContent = state.centerPos.toFixed(2) + " d";
+      textDielectricConst.textContent = state.dielectricConst.toFixed(3);
+
+      const thickness = state.thickness;
+      const centerPos = state.centerPos;
+      const dielectricConst = state.dielectricConst;
+      const baseQ = state.baseQ;
+      const baseV = state.baseV;
+
+      const tHalf = thickness / 2;
+      let leftEdge = centerPos - tHalf;
+      let rightEdge = centerPos + tHalf;
+
+      // ガード処理
+      if (leftEdge < 0) {
+        leftEdge = 0;
+        rightEdge = thickness;
+      }
+      if (rightEdge > 1) {
+        rightEdge = 1;
+        leftEdge = 1 - thickness;
+      }
+
+      const d1 = leftEdge;
+      const d2 = thickness;
+      const d3 = 1 - rightEdge;
+
+      let Q = baseQ;
+      let V_total = baseV;
+      let E_vacuum = 0;
+      let E_insert = 0;
+      let C_ratio = 1.0;
+
+      const er = state.insertType === 'conductor' ? Infinity : dielectricConst;
+      const effective_d = (1 - thickness) + (state.insertType === 'conductor' ? 0 : thickness / er);
+      C_ratio = 1 / effective_d;
+
+      if (state.mode === 'constantQ') {
+        E_vacuum = baseV / 1.0;
+        E_insert = state.insertType === 'conductor' ? 0 : E_vacuum / er;
+        V_total = E_vacuum * d1 + E_insert * d2 + E_vacuum * d3;
+        Q = baseQ;
+      } else {
+        V_total = baseV;
+        E_vacuum = baseV / ((1 - thickness) + (state.insertType === 'conductor' ? 0 : thickness / er));
+        E_insert = state.insertType === 'conductor' ? 0 : E_vacuum / er;
+        Q = baseQ * C_ratio;
+      }
+
+      // インジケータの値更新
+      valCRatio.textContent = `C = ${C_ratio.toFixed(3)} C₀`;
+      valVTotal.textContent = `V = ${(V_total/100).toFixed(3)} V₀`;
+      valQTotal.textContent = `Q = ${(Q/100).toFixed(3)} Q₀`;
+
+      const nIns = state.insertType === 'conductor' ? 0 : Math.max(1, Math.round(9 / dielectricConst));
+      valLines.textContent = `${state.insertType === 'conductor' ? '0' : nIns} / 9 本`;
+
+      // 解説文言の切り替え
+      if (state.insertType === 'conductor') {
+        explanationText.innerHTML = `
+          <p>
+            <strong class="text-yellow-300">【静電誘導と力線の遮断】</strong> 
+            金属（導体）内部の自由電子が外部電界を打ち消すように表面に移動します。力線はすべて右端の負の誘導電荷で終端し、左端の正の誘導電荷から再スタートするため、<strong class="text-yellow-300">導体内の力線数は 0 本（電界 E = 0）</strong>になります。
+          </p>
+        `;
+      } else {
+        explanationText.innerHTML = `
+          <p>
+            <strong class="text-yellow-300">【誘電分極と力線の減少】</strong> 
+            比誘電率 $ε_r$ の値に応じて、外部から来た力線のうち一部が誘電体表面の「分極電荷」で終端して途切れます。内部を貫く電気力線の本数は元の <strong class="text-yellow-300">1/ε_r 倍に減少</strong>し、電界の強さも弱まります。
+          </p>
+        `;
+      }
+
+      // 力線描画用インデックス選定
+      const getPassingLines = (n) => {
+        if (n >= 9) return [0, 1, 2, 3, 4, 5, 6, 7, 8];
+        if (n <= 1) return [4];
+        const indices = [];
+        for (let k = 0; k < n; k++) {
+          const idx = Math.round((k * 8) / (n - 1));
+          indices.push(idx);
+        }
+        return indices;
+      };
+      const activeIndices = getPassingLines(nIns);
+
+      // 電位算出用ヘルパー
+      const getPotential = (x) => {
+        if (x <= leftEdge) {
+          return E_vacuum * x;
+        } else if (x <= rightEdge) {
+          const V_leftEdge = E_vacuum * leftEdge;
+          return V_leftEdge + E_insert * (x - leftEdge);
+        } else {
+          const V_leftEdge = E_vacuum * leftEdge;
+          const V_rightEdge = V_leftEdge + E_insert * thickness;
+          return V_rightEdge + E_vacuum * (x - rightEdge);
+        }
+      };
+
+      // --- SVG文字列を組み立てて描画エリアを更新 ---
+      const chargeCount = Math.min(10, Math.ceil(Q / 12));
+      
+      // 極板Bの電荷
+      let chargeB_HTML = '';
+      for(let i=0; i<chargeCount; i++) {
+        const y = 24 + (98 / (chargeCount + 1)) * (i + 1);
+        chargeB_HTML += `<circle cx="-5" cy="${y}" r="3.5" fill="#ef4444" />`;
+        chargeB_HTML += `<line x1="-6.5" y1="${y}" x2="-3.5" y2="${y}" stroke="white" stroke-width="1.2" />`;
+      }
+
+      // 極板Aの電荷
+      let chargeA_HTML = '';
+      for(let i=0; i<chargeCount; i++) {
+        const y = 24 + (98 / (chargeCount + 1)) * (i + 1);
+        chargeA_HTML += `
+          <g>
+            <circle cx="5" cy="${y}" r="3.5" fill="#3b82f6" />
+            <line x1="3.5" y1="${y}" x2="6.5" y2="${y}" stroke="white" stroke-width="1.2" />
+            <line x1="5" y1="${y-1.5}" x2="5" y2="${y+1.5}" stroke="white" stroke-width="1.2" />
+          </g>
+        `;
+      }
+
+      // 電気力線と表面誘起電荷
+      let fieldLines_HTML = '';
+      for (let i = 0; i < 9; i++) {
+        const y = 25 + 10 * i;
+        const isActive = activeIndices.includes(i);
+        const opacityVacuum = Math.min(1, E_vacuum / 130);
+        const opacityInsert = Math.min(1, E_insert / 130);
+
+        // 1. 右真空部力線
+        if (rightEdge < 0.98) {
+          fieldLines_HTML += `
+            <g opacity="${opacityVacuum}">
+              <line x1="${startX + rightEdge * d}" y1="${y}" x2="${endX}" y2="${y}" stroke="#6366f1" stroke-width="1.0" stroke-dasharray="3 2" />
+              <path d="M ${startX + rightEdge * d + 8} ${y-2} L ${startX + rightEdge * d + 3} ${y} L ${startX + rightEdge * d + 8} ${y+2}" fill="none" stroke="#6366f1" stroke-width="1.0" />
+            </g>
+          `;
+        }
+
+        // 2. 挿入物内部力線
+        if (state.insertType === 'dielectric' && isActive) {
+          fieldLines_HTML += `
+            <g opacity="${opacityInsert}">
+              <line x1="${startX + leftEdge * d}" y1="${y}" x2="${startX + rightEdge * d}" y2="${y}" stroke="#d97706" stroke-width="1.1" />
+              <path d="M ${startX + leftEdge * d + 8} ${y-2} L ${startX + leftEdge * d + 3} ${y} L ${startX + leftEdge * d + 8} ${y+2}" fill="none" stroke="#d97706" stroke-width="1.0" />
+            </g>
+          `;
+        }
+
+        // 3. 左真空部力線
+        if (leftEdge > 0.02) {
+          fieldLines_HTML += `
+            <g opacity="${opacityVacuum}">
+              <line x1="${startX}" y1="${y}" x2="${startX + leftEdge * d}" y2="${y}" stroke="#6366f1" stroke-width="1.0" stroke-dasharray="3 2" />
+              <path d="M ${startX + 8} ${y-2} L ${startX + 3} ${y} L ${startX + 8} ${y+2}" fill="none" stroke="#6366f1" stroke-width="1.0" />
+            </g>
+          `;
+        }
+
+        // 4. 表面極性電荷
+        if (!isActive && rightEdge < 0.99) {
+          fieldLines_HTML += `
+            <g transform="translate(${startX + rightEdge * d - 3.5}, ${y})">
+              <circle cx="0" cy="0" r="3.2" fill="#ef4444" stroke="${state.insertType === 'conductor' ? '#475569' : '#dc2626'}" stroke-width="0.5" />
+              <line x1="-1.6" y1="0" x2="1.6" y2="0" stroke="white" stroke-width="0.8" />
+            </g>
+          `;
+        }
+
+        if (!isActive && leftEdge > 0.01) {
+          fieldLines_HTML += `
+            <g transform="translate(${startX + leftEdge * d + 3.5}, ${y})">
+              <circle cx="0" cy="0" r="3.2" fill="#3b82f6" stroke="${state.insertType === 'conductor' ? '#475569' : '#2563eb'}" stroke-width="0.5" />
+              <line x1="-1.6" y1="0" x2="1.6" y2="0" stroke="white" stroke-width="0.8" />
+              <line x1="0" y1="-1.6" x2="0" y2="1.6" stroke="white" stroke-width="0.8" />
+            </g>
+          `;
+        }
+      }
+
+      // 導体・誘電体表面の静的な電荷（本数と同期しない、装飾用の自由電子・分極）
+      let extraInsertGraphics = '';
+      if (state.insertType === 'conductor') {
+        for (let i = 0; i < 5; i++) {
+          const y = 14 + 18 * i;
+          extraInsertGraphics += `
+            <g transform="translate(5, ${y})">
+              <circle cx="0" cy="0" r="3.2" fill="#3b82f6" />
+              <line x1="-1.8" y1="0" x2="1.8" y2="0" stroke="white" stroke-width="0.8" />
+              <line x1="0" y1="-1.8" x2="0" y2="1.8" stroke="white" stroke-width="0.8" />
+            </g>
+            <g transform="translate(${(thickness * d) - 5}, ${y})">
+              <circle cx="0" cy="0" r="3.2" fill="#ef4444" />
+              <line x1="-1.8" y1="0" x2="1.8" y2="0" stroke="white" stroke-width="0.8" />
+            </g>
+          `;
+        }
+      } else {
+        for (let i = 0; i < 4; i++) {
+          const y = 18 + 23 * i;
+          extraInsertGraphics += `
+            <g transform="translate(4, ${y})">
+              <circle cx="0" cy="0" r="3" fill="#60a5fa" stroke="#2563eb" stroke-width="0.6" />
+              <line x1="-1.5" y1="0" x2="1.5" y2="0" stroke="white" stroke-width="0.8" />
+              <line x1="0" y1="-1.5" x2="0" y2="1.5" stroke="white" stroke-width="0.8" />
+            </g>
+            <g transform="translate(${(thickness * d) - 4}, ${y})">
+              <circle cx="0" cy="0" r="3" fill="#f87171" stroke="#dc2626" stroke-width="0.6" />
+              <line x1="-1.5" y1="0" x2="1.5" y2="0" stroke="white" stroke-width="0.8" />
+            </g>
+          `;
+        }
+        if (thickness > 0.12) {
+          extraInsertGraphics += `
+            <g opacity="0.15" transform="translate(${(thickness*d)/2}, 65)">
+              <circle cx="0" cy="0" r="7" fill="none" stroke="#ea580c" stroke-width="0.8" />
+              <text x="0" y="2" class="text-[6px] fill-amber-700 font-bold" text-anchor="middle">+-</text>
+            </g>
+          `;
+        }
+      }
+
+      // グラフ描画データ作成
+      // 電界E
+      const maxE = Math.max(120, E_vacuum);
+      const scaleYE = 48 / maxE;
+      const yZeroE = 230;
+      const yVacE = yZeroE - E_vacuum * scaleYE;
+      const yInsE = yZeroE - E_insert * scaleYE;
+
+      // 電位V
+      const maxV = Math.max(120, V_total);
+      const scaleYV = 90 / maxV; // 電位グラフの縦長スケール (90px)
+      const yZeroV = 365;
+      const p0 = yZeroV;
+      const p1 = yZeroV - getPotential(leftEdge) * scaleYV;
+      const p2 = yZeroV - getPotential(rightEdge) * scaleYV;
+      const p3 = yZeroV - getPotential(1.0) * scaleYV;
+
+      const x0 = startX;
+      const x1 = startX + leftEdge * d;
+      const x2 = startX + rightEdge * d;
+      const x3 = endX;
+
+      // HTML文字列生成
+      const svgHTML = `
+        <svg class="w-full h-full max-h-full" viewBox="0 0 520 410" preserveAspectRatio="xMidYMid meet">
+          <g id="condenser-visual">
+            <rect width="100%" height="138" y="4" fill="url(#grid)" rx="6" />
+            <text x="12" y="18" class="text-[9px] font-bold fill-slate-400 tracking-wider uppercase">コンデンサー構造図</text>
+
+            <!-- 極板B -->
+            <g transform="translate(${startX}, 0)">
+              <rect x="-10" y="15" width="10" height="115" fill="#475569" rx="1.5" />
+              <text x="-22" y="22" class="text-[10px] font-bold fill-slate-500 text-right" text-anchor="end">極板 B</text>
+              <text x="-22" y="34" class="text-[9px] font-bold fill-red-500" text-anchor="end">(-Q)</text>
+              <text x="-22" y="125" class="text-[8px] font-mono fill-slate-400" text-anchor="end">x = 0</text>
+              
+              <line x1="-10" y1="72" x2="-26" y2="72" stroke="#475569" stroke-width="1.2" />
+              <line x1="-26" y1="64" x2="-26" y2="80" stroke="#475569" stroke-width="1.2" />
+              <line x1="-30" y1="67" x2="-30" y2="77" stroke="#475569" stroke-width="1.2" />
+              <line x1="-34" y1="70" x2="-34" y2="74" stroke="#475569" stroke-width="1.2" />
+              <text x="-28" y="93" class="text-[8px] font-bold fill-slate-500">0 V</text>
+              
+              ${chargeB_HTML}
+            </g>
+
+            <!-- 極板A -->
+            <g transform="translate(${endX}, 0)">
+              <rect x="0" y="15" width="10" height="115" fill="#475569" rx="1.5" />
+              <text x="22" y="22" class="text-[10px] font-bold fill-slate-500" text-anchor="start">極板 A</text>
+              <text x="22" y="34" class="text-[9px] font-bold fill-blue-500" text-anchor="start">(+Q)</text>
+              <text x="22" y="125" class="text-[8px] font-mono fill-slate-400" text-anchor="start">x = d</text>
+              
+              ${chargeA_HTML}
+            </g>
+
+            <!-- 力線＆表面電荷 -->
+            ${fieldLines_HTML}
+
+            <!-- 挿入物本体 -->
+            <g transform="translate(${startX + leftEdge * d}, 17)">
+              <rect 
+                width="${thickness * d}" 
+                height="111" 
+                fill="${state.insertType === 'conductor' ? 'url(#conductorGrad)' : 'url(#dielectricGrad)'}" 
+                stroke="${state.insertType === 'conductor' ? '#475569' : '#ea580c'}" 
+                stroke-width="1.2" 
+                rx="3"
+                fill-opacity="${state.insertType === 'conductor' ? '1.0' : '0.5'}"
+              />
+              <text x="${(thickness * d) / 2}" y="32" text-anchor="middle" class="text-[10px] font-black fill-slate-800 pointer-events-none select-none">
+                ${state.insertType === 'conductor' ? '導体 (金属板)' : '誘電体 (絶縁体)'}
+              </text>
+              <text x="${(thickness * d) / 2}" y="44" text-anchor="middle" class="text-[8px] font-bold fill-slate-600 pointer-events-none select-none">
+                ${state.insertType === 'conductor' ? '内部 E = 0' : `εr = ${dielectricConst.toFixed(2)}`}
+              </text>
+              ${extraInsertGraphics}
+            </g>
+          </g>
+
+          <!-- 共通縦破線 (底面 Y=380 まで延長) -->
+          <g id="vertical-guides" opacity="0.45">
+            <line x1="${startX}" y1="15" x2="${startX}" y2="380" stroke="#64748b" stroke-dasharray="3 3" stroke-width="1" />
+            <line x1="${endX}" y1="15" x2="${endX}" y2="380" stroke="#64748b" stroke-dasharray="3 3" stroke-width="1" />
+            ${leftEdge > 0.01 ? `<line x1="${startX + leftEdge * d}" y1="15" x2="${startX + leftEdge * d}" y2="380" stroke="#475569" stroke-dasharray="2 2" stroke-width="1.2" />` : ''}
+            ${rightEdge < 0.99 ? `<line x1="${startX + rightEdge * d}" y1="15" x2="${startX + rightEdge * d}" y2="380" stroke="#475569" stroke-dasharray="2 2" stroke-width="1.2" />` : ''}
+          </g>
+
+          <!-- 境界ラベル -->
+          <g id="scale-labels">
+            ${leftEdge > 0.05 ? `<text x="${startX + leftEdge * d}" y="152" class="text-[9px] font-mono fill-slate-500 font-bold" text-anchor="middle">${leftEdge.toFixed(2)} d</text>` : ''}
+            ${rightEdge < 0.95 ? `<text x="${startX + rightEdge * d}" y="152" class="text-[9px] font-mono fill-slate-500 font-bold" text-anchor="middle">${rightEdge.toFixed(2)} d</text>` : ''}
+          </g>
+
+          <!-- (2) 電界の強さ E(x) グラフエリア -->
+          <g id="electric-field-graph" transform="translate(0, 5)">
+            <text x="12" y="165" class="text-[9px] font-bold fill-slate-500">電界の強さ E(x) グラフ</text>
+            <line x1="${startX}" y1="170" x2="${startX}" y2="235" stroke="#94a3b8" stroke-width="1.2" />
+            <path d="M ${startX-2.5} 175 L ${startX} 168 L ${startX+2.5} 175" fill="none" stroke="#94a3b8" stroke-width="1.2" />
+            <text x="${startX - 10}" y="174" class="text-[10px] font-bold fill-slate-600" text-anchor="end">E</text>
+
+            <line x1="${startX - 15}" y1="230" x2="${endX + 15}" y2="230" stroke="#94a3b8" stroke-width="1.2" />
+            <path d="M ${endX+10} 227 L ${endX+15} 230 L ${endX+10} 233" fill="none" stroke="#94a3b8" stroke-width="1.2" />
+            <text x="${endX + 20}" y="233" class="text-[10px] font-bold fill-slate-600">x</text>
+            <text x="${startX}" y="241" class="text-[8px] font-mono fill-slate-400" text-anchor="middle">0</text>
+            <text x="${endX}" y="241" class="text-[8px] font-mono fill-slate-400" text-anchor="middle">d</text>
+
+            <!-- 電界の折れ線 -->
+            <line x1="${startX}" y1="${yVacE}" x2="${startX + leftEdge * d}" y2="${yVacE}" stroke="#2563eb" stroke-width="2.5" />
+            ${leftEdge > 0.01 ? `<line x1="${startX + leftEdge * d}" y1="${yVacE}" x2="${startX + leftEdge * d}" y2="${yInsE}" stroke="#2563eb" stroke-width="1.2" stroke-dasharray="3 3" />` : ''}
+            <line x1="${startX + leftEdge * d}" y1="${yInsE}" x2="${startX + rightEdge * d}" y2="${yInsE}" stroke="#2563eb" stroke-width="2.5" />
+            ${rightEdge < 0.99 ? `<line x1="${startX + rightEdge * d}" y1="${yInsE}" x2="${startX + rightEdge * d}" y2="${yVacE}" stroke="#2563eb" stroke-width="1.2" stroke-dasharray="3 3" />` : ''}
+            <line x1="${startX + rightEdge * d}" y1="${yVacE}" x2="${endX}" y2="${yVacE}" stroke="#2563eb" stroke-width="2.5" />
+
+            <!-- 電界目盛り -->
+            <line x1="${startX - 3}" y1="${yVacE}" x2="${startX}" y2="${yVacE}" stroke="#3b82f6" stroke-width="1.2" />
+            <text x="${startX - 6}" y="${yVacE + 3}" class="text-[8px] font-mono fill-blue-600 font-bold" text-anchor="end">
+              E₀ ${state.mode === 'constantV' && C_ratio !== 1 ? `× ${C_ratio.toFixed(2)}` : ''}
+            </text>
+            ${state.insertType === 'dielectric' && E_insert > 0 ? `
+              <g>
+                <line x1="${startX - 3}" y1="${yInsE}" x2="${startX}" y2="${yInsE}" stroke="#d97706" stroke-width="1.2" />
+                <text x="${startX - 6}" y="${yInsE + 3}" class="text-[8px] font-mono fill-amber-600 font-bold" text-anchor="end">E₀ / εr</text>
+              </g>
+            ` : ''}
+          </g>
+
+          <!-- (3) 電位 V(x) グラフエリア (拡張サイズ) -->
+          <g id="potential-graph" transform="translate(0, 15)">
+            <text x="12" y="260" class="text-[9px] font-bold fill-slate-500">電位 V(x) グラフ</text>
+            <line x1="${startX}" y1="265" x2="${startX}" y2="370" stroke="#94a3b8" stroke-width="1.2" />
+            <path d="M ${startX-2.5} 270 L ${startX} 263 L ${startX+2.5} 270" fill="none" stroke="#94a3b8" stroke-width="1.2" />
+            <text x="${startX - 10}" y="269" class="text-[10px] font-bold fill-slate-600" text-anchor="end">V</text>
+
+            <line x1="${startX - 15}" y1="365" x2="${endX + 15}" y2="365" stroke="#94a3b8" stroke-width="1.2" />
+            <path d="M ${endX+10} 362 L ${endX+15} 365 L ${endX+10} 368" fill="none" stroke="#94a3b8" stroke-width="1.2" />
+            <text x="${endX + 20}" y="368" class="text-[10px] font-bold fill-slate-600">x</text>
+            <text x="${startX}" y="376" class="text-[8px] font-mono fill-slate-400" text-anchor="middle">0</text>
+            <text x="${endX}" y="376" class="text-[8px] font-mono fill-slate-400" text-anchor="middle">d</text>
+
+            <!-- 電位折れ線 -->
+            <path d="M ${x0} ${p0} L ${x1} ${p1} L ${x2} ${p2} L ${x3} ${p3}" fill="none" stroke="#ea580c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+            <circle cx="${x0}" cy="${p0}" r="2.5" fill="#ea580c" />
+            <circle cx="${x1}" cy="${p1}" r="2.5" fill="#ea580c" />
+            <circle cx="${x2}" cy="${p2}" r="2.5" fill="#ea580c" />
+            <circle cx="${x3}" cy="${p3}" r="2.5" fill="#ea580c" />
+
+            <!-- 電位差ラベル -->
+            <line x1="${startX}" y1="${p3}" x2="${x3}" y2="${p3}" stroke="#ea580c" stroke-width="1" stroke-dasharray="2 2" />
+            <line x1="${startX - 3}" y1="${p3}" x2="${startX}" y2="${p3}" stroke="#ea580c" stroke-width="1.2" />
+            <text x="${startX - 6}" y="${p3 + 3}" class="text-[8px] font-mono fill-orange-700 font-bold" text-anchor="end">
+              ${(V_total/100).toFixed(3)} V₀
+            </text>
+          </g>
+        </svg>
+      `;
+
+      svgContainer.innerHTML = svgHTML;
+    }
+
+    // --- 初回ロード時の初期化処理 ---
+    adjustCenterPosRange();
+    setInsertType('conductor');
+    setMode('constantQ');
+  </script>
+</body>
+</html>
